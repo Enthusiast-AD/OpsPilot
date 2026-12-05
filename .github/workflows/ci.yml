@@ -1,0 +1,62 @@
+name: OpsPilot CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @opspilot/database run generate
+
+      - name: Build shared packages and API
+        run: |
+          pnpm --filter @opspilot/types build
+          pnpm --filter @opspilot/validation build
+          pnpm --filter @opspilot/auth build
+          pnpm --filter @opspilot/database build
+          pnpm --filter @opspilot/ai build
+          pnpm --filter api build
+
+      - name: Typecheck all packages and apps
+        run: |
+          pnpm --filter @opspilot/types run check-types
+          pnpm --filter @opspilot/validation run check-types
+          pnpm --filter @opspilot/auth run check-types
+          pnpm --filter @opspilot/database run check-types
+          pnpm --filter @opspilot/ai run check-types
+          pnpm --filter api run check-types
+          pnpm --filter web run check-types
+          pnpm --filter mobile run check-types
+
+      - name: Lint Web and Mobile
+        run: |
+          pnpm --filter web run lint
+          pnpm --filter mobile run lint
+
+      - name: Run API security and logic tests
+        run: pnpm --filter api test
+
+      - name: Build Supervisor Web Console
+        run: pnpm --filter web build
