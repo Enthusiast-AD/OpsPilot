@@ -1,42 +1,64 @@
-import type {Request, Response, NextFunction} from 'express';
-import {authCrypto} from '@opspilot/auth';
-import {ApiError} from '../utils/ApiError.js';
-import {asyncHandler} from '../utils/asyncHandler.js';
+import type { Request, Response, NextFunction } from 'express';
+import { authCrypto } from '@opspilot/auth';
+import { prisma } from '@opspilot/database';
+import { ApiError } from '../utils/ApiError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
-// Middleware to require authentication
-export const requireAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+export const requireAuth = asyncHandler(
+  async (req: Request, _res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return next(new ApiError(401, 'Unauthorized: Missing or invalid Authorization header', 'UNAUTHORIZED'));
+      return next(
+        new ApiError(401, 'Unauthorized: Missing or invalid Authorization header', 'UNAUTHORIZED'),
+      );
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = authCrypto.verifyToken(token!);
-
-    if (!decoded) {
-        return next(new ApiError(401, 'Unauthorized: Invalid token', 'UNAUTHORIZED'));
+    if (!token) {
+      return next(new ApiError(401, 'Unauthorized: Missing token', 'UNAUTHORIZED'));
     }
 
-    // Attach user info to the request object for downstream handlers
+    const decoded = authCrypto.verifyToken(token);
+    if (!decoded) {
+      return next(new ApiError(401, 'Unauthorized: Invalid token', 'UNAUTHORIZED'));
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        organizationId: true,
+        isActive: true,
+        tokenVersion: true,
+      },
+    });
+
+    if (!user || !user.isActive || user.tokenVersion !== decoded.tokenVersion) {
+      return next(new ApiError(401, 'Unauthorized: Session is no longer valid', 'UNAUTHORIZED'));
+    }
+
     req.user = {
-        id: decoded.userId,
-        email: decoded.email,
-        role: decoded.role,
-        organizationId: decoded.organizationId,
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      organizationId: user.organizationId,
+      tokenVersion: user.tokenVersion,
+    };
+    next();
+  },
+);
+
+export const requireRole = (role: 'SUPERVISOR' | 'WORKER') => {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return next(new ApiError(401, 'Unauthorized: User not authenticated', 'UNAUTHORIZED'));
+    }
+    if (req.user.role !== role) {
+      return next(new ApiError(403, 'Forbidden: Insufficient permissions', 'FORBIDDEN'));
     }
     next();
-});
-
-// Middleware to check if the user has the required role
-export const requireRole = (role: "SUPERVISOR" | "WORKER") => {
-    return (req: Request, res: Response, next: NextFunction) => {
-        if (!req.user) {
-            return next(new ApiError(401, 'Unauthorized: User not authenticated', 'UNAUTHORIZED'));
-        }
-        if (req.user.role !== role) {
-            return next(new ApiError(403, 'Forbidden: Insufficient permissions', 'FORBIDDEN'));
-        }
-        next();
-    };
+  };
 };
