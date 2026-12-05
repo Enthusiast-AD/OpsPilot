@@ -1,2 +1,2 @@
-export * from './User'
-export * from './sync';
+export * from './User.js';
+export * from './sync.js';

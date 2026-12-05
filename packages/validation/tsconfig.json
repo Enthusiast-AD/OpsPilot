@@ -3,12 +3,13 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "target": "ES2023",
-
+    "rootDir": "./src",
+    "outDir": "./dist",
     "strict": true,
-
     "declaration": true,
     "declarationMap": true,
-
+    "sourceMap": true,
+    "skipLibCheck": true,
     "esModuleInterop": true
   },
   "include": ["src/**/*"]

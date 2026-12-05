@@ -1,15 +1,26 @@
 {
   "name": "@opspilot/ai",
   "version": "0.0.0",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit"
+  },
   "dependencies": {
+    "@opspilot/database": "workspace:*",
     "openai": "^6.48.0",
     "pdf-parse": "^2.4.5"
   },
   "devDependencies": {
-    "@opspilot/database": "workspace:*",
+    "@types/node": "^22.19.21",
     "typescript": "^7.0.2"
   }
 }
