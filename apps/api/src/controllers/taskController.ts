@@ -9,12 +9,14 @@ import {
     toggleChecklistBodySchema,
     updateTaskSchema,
     escalateTaskSchema, 
-    taskIdParamSchema
+    taskIdParamSchema,
+    paginationQuerySchema,
 } from '@opspilot/validation';
 
 // Fetch tasks based on roles(Supervisors see all, workers see only their own)
 export const handleGetTasks = asyncHandler(async (req: Request, res: Response) => {
     const { id: userId, role, organizationId } = req.user!;
+    const { limit, offset } = paginationQuerySchema.parse(req.query);
 
     const whereClause: Prisma.TaskWhereInput = {
         organizationId,
@@ -31,10 +33,13 @@ export const handleGetTasks = asyncHandler(async (req: Request, res: Response) =
         include: {
             checkListItems: { where: { isDeleted: false } },
             attachments: true,
+            user: { select: { id: true, name: true, email: true } },
         },
         orderBy: {
             updatedAt: 'desc'
         },
+        take: limit,
+        skip: offset,
     })
 
     return res.status(200).json(new ApiResponse(200, "Tasks fetched successfully", tasks));
@@ -61,14 +66,14 @@ export const handleCreateTask = asyncHandler(async (req: Request, res: Response)
 
     const task = await prisma.task.create({
         data: {
-            id: id || undefined, // Use provided ID or let Prisma generate one
+            ...(id ? { id } : {}), // Use provided ID or let Prisma generate one
             title,
             description,
             organizationId,
             userId: assignedUserId || null, // Assign to user if provided, else null
             checkListItems: {
                 create: checkListItems?.map(item => ({
-                    id: item.id || undefined, // Use provided ID or let Prisma generate one
+                    ...(item.id ? { id: item.id } : {}), // Use provided ID or let Prisma generate one
                     content: item.content,
                 })) ?? []
             }
@@ -131,6 +136,7 @@ export const handleGetTaskById = asyncHandler(async (req: Request, res: Response
         include: {
             checkListItems:{where: {isDeleted: false}},
             attachments: true,
+            user: { select: { id: true, name: true, email: true } },
         }
     })
 
@@ -149,7 +155,7 @@ export const handleGetTaskById = asyncHandler(async (req: Request, res: Response
 // Update a task with optimistic concurrency control
 export const handleUpdateTask = asyncHandler(async (req:Request, res:Response) => {
     const {taskId} = taskIdParamSchema.parse(req.params);
-    const {title, description, status, assignedUserId} = updateTaskSchema.parse(req.body);
+    const {title, description, status, assignedUserId, version} = updateTaskSchema.parse(req.body);
 
     const organizationId = req.user!.organizationId;
 
@@ -179,15 +185,38 @@ export const handleUpdateTask = asyncHandler(async (req:Request, res:Response) =
         }
     }
 
+    const updateData: Prisma.TaskUncheckedUpdateManyInput = {
+        ...(title !== undefined && { title }),
+        ...(description !== undefined && { description }),
+        ...(status !== undefined && { status }),
+        ...(assignedUserId !== undefined && { userId: assignedUserId }),
+        version: { increment: 1 },
+    };
+
+    if (version !== undefined) {
+        const updatedBatch = await prisma.task.updateMany({
+            where: {
+                id: taskId,
+                organizationId,
+                isDeleted: false,
+                version,
+            },
+            data: updateData,
+        });
+
+        if (updatedBatch.count === 0) {
+            throw new ApiError(409, "Task has been modified by another user", "VERSION_CONFLICT");
+        }
+
+        const updatedTask = await prisma.task.findFirst({
+            where: { id: taskId, organizationId },
+        });
+        return res.status(200).json(new ApiResponse(200, "Task updated successfully", updatedTask));
+    }
+
     const updatedTask = await prisma.task.update({
         where: {id: taskId},
-        data:{
-            title: title ?? existingTask.title,
-            description: description ?? existingTask.description,
-            status: status ?? existingTask.status,
-            userId: assignedUserId ?? existingTask.userId,
-            version: {increment: 1} // Increment version for optimistic concurrency control
-        }
+        data: updateData,
     })
 
     return res.status(200).json(new ApiResponse(200, "Task updated successfully", updatedTask));

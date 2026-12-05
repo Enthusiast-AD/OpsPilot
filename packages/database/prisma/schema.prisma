@@ -8,29 +8,80 @@ datasource db {
 }
 
 model Organization {
-  id        String     @id @default(uuid())
+  id        String        @id @default(uuid())
   name      String
-  createdAt DateTime   @default(now())
+  createdAt DateTime      @default(now())
   documents Document[]
   tasks     Task[]
   users     User[]
+  invites   InviteToken[]
 }
 
 model User {
-  id                  String       @id @default(uuid())
-  email               String       @unique
+  id                  String               @id @default(uuid())
+  email               String               @unique
   password            String
-  role                ROLE         @default(WORKER)
+  role                ROLE                 @default(WORKER)
   organizationId      String
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  isActive            Boolean              @default(true)
+  tokenVersion        Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
   name                String
   aiChats             AiChat[]
-  resolvedEscalations Escalation[] @relation("SupervisorResolver")
-  assignedTasks       Task[]       @relation("AssignedWorker")
-  organization        Organization @relation(fields: [organizationId], references: [id])
+  resolvedEscalations Escalation[]         @relation("SupervisorResolver")
+  assignedTasks       Task[]               @relation("AssignedWorker")
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  sentInvites         InviteToken[]        @relation("InvitedBySupervisor")
+  organization        Organization         @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model InviteToken {
+  id             String       @id @default(uuid())
+  organizationId String
+  invitedById    String
+  email          String
+  name           String
+  role           ROLE         @default(WORKER)
+  tokenHash      String       @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy      User         @relation("InvitedBySupervisor", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Task {
@@ -69,16 +120,17 @@ model CheckListItem {
 }
 
 model Attachment {
-  id        String   @id @default(uuid())
-  taskId    String
-  fileName  String
-  fileType  String
-  fileSize  Int
-  fileUrl   String
-  isSynced  Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid())
+  taskId     String
+  fileName   String
+  fileType   String
+  fileSize   Int
+  fileUrl    String
+  storageKey String?
+  isSynced   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([taskId])
 }
@@ -87,6 +139,11 @@ model Document {
   id             String          @id @default(uuid())
   title          String
   fileUrl        String
+  storageKey     String?
+  status         DOCUMENT_STATUS @default(PENDING)
+  errorMessage   String?
+  chunkCount     Int             @default(0)
+  processedAt    DateTime?
   organizationId String
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -153,4 +210,11 @@ enum ESCALATION_STATUS {
   OPEN
   IN_REVIEW
   RESOLVED
+}
+
+enum DOCUMENT_STATUS {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
 }

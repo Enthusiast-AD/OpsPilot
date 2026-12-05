@@ -1,4 +1,5 @@
-import {z} from 'zod';
+import { z } from 'zod';
+import { paginationQuerySchema } from '../common/pagination.js';
 
 export const escalationStatusEnum = z.enum(['OPEN','IN_REVIEW','RESOLVED']);
 
@@ -22,6 +23,7 @@ export const escalationParamsSchema = z.object({
 
 export const escalationQuerySchema = z.object({
     status: escalationStatusEnum.optional(),
+    ...paginationQuerySchema.shape,
 }).strict();
 
 export type UpdateEscalationInput = z.infer<typeof updateEscalationSchema>;

@@ -1,36 +1,42 @@
 import {prisma, ESCALATION_STATUS, TASK_STATUS} from '@opspilot/database';
 
-// Retrieves all escalations for a given organization, optionally filtered by status
-export async function getOrganizationEscalations(organizationId: string, statusFilter?: ESCALATION_STATUS) {
-    return await prisma.escalation.findMany({
-        where: {
-            task: {
-                organizationId,
-                isDeleted: false,
-            },
-            ...(statusFilter && { status: statusFilter }), // Apply status filter if provided
+export async function getOrganizationEscalations(
+  organizationId: string,
+  statusFilter?: ESCALATION_STATUS,
+  limit: number = 50,
+  offset: number = 0,
+) {
+  return prisma.escalation.findMany({
+    where: {
+      task: {
+        organizationId,
+        isDeleted: false,
+      },
+      ...(statusFilter && { status: statusFilter }),
+    },
+    include: {
+      task: {
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          userId: true,
         },
-        include: {
-            task: {
-                select: {
-                    id: true,
-                    title: true,
-                    status: true,
-                    userId: true, // Include userId to identify the user associated with the task
-                },
-            },
-            aiChat: {
-                select: {
-                    question: true,
-                    answer: true,
-                    confidence: true,
-                },
-            },
+      },
+      aiChat: {
+        select: {
+          question: true,
+          answer: true,
+          confidence: true,
         },
-        orderBy: {
-            createdAt: 'desc',
-        },
-        });
+      },
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+    take: limit,
+    skip: offset,
+  });
 }
 
 // Modifies the state of an escalation, including its status, supervisor notes, and optionally the associated task's status. 
@@ -66,9 +72,9 @@ export async function modifyEscalationState(organizationId: string, escalationId
         const updateEscalation = await tx.escalation.update({
             where: { id: escalationId },
             data: {
-                status: status ?? undefined,
-                supervisorNotes,
-                resolvedById: status === ESCALATION_STATUS.RESOLVED ? supervisorId : undefined,
+                ...(status !== undefined && { status }),
+                ...(supervisorNotes !== undefined && { supervisorNotes }),
+                ...(status === ESCALATION_STATUS.RESOLVED && { resolvedById: supervisorId }),
             },
         });
 

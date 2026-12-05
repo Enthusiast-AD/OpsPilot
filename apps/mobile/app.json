@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "OpsPilot",
+    "slug": "opspilot-mobile",
+    "version": "1.0.0",
+    "scheme": "opspilot",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "backgroundColor": "#0A0D12",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0D12"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.opspilot.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "OpsPilot uses the camera to capture photo evidence for your field tasks.",
+        "NSPhotoLibraryUsageDescription": "OpsPilot lets you attach photos from your library as task evidence.",
+        "NSFaceIDUsageDescription": "OpsPilot uses Face ID as an additional way to unlock your offline session."
+      }
+    },
+    "android": {
+      "package": "com.opspilot.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0D12"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "OpsPilot uses the camera to capture photo evidence for your field tasks."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FFB224"
+        }
+      ],
+      "expo-background-task",
+      "expo-secure-store",
+      "expo-local-authentication",
+      "expo-image-picker",
+      "expo-splash-screen"
+    ],
+    "extra": {},
+    "experiments": {
+      "tsconfigPaths": true,
+      "typedRoutes": false
+    }
+  }
+}

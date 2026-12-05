@@ -1,48 +1,65 @@
-import type {Request, Response, NextFunction} from 'express';
-import {ZodError} from 'zod';
-import {ApiError} from '../utils/ApiError.js';
-import {normalizeError} from '../utils/normalizeError.js';
+import type { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
+import { ApiError } from '../utils/ApiError.js';
+import { normalizeError } from '../utils/normalizeError.js';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 
 export const globalErrorHandler = (
-    err: any,
-    req: Request,
-    res: Response,
-    next: NextFunction
+  err: unknown,
+  req: Request,
+  res: Response,
+  _next: NextFunction,
 ) => {
+  const normalized = normalizeError(err);
 
-    err = normalizeError(err); // Normalize the error to ensure consistent handling
+  logger.error({ err: normalized, path: req.path, method: req.method }, 'API Error');
 
-    console.error("Api Error", err);
+  if (
+    normalized instanceof SyntaxError &&
+    'status' in normalized &&
+    (normalized as { status?: unknown }).status === 400
+  ) {
+    return res.status(400).json({
+      data: null,
+      error: {
+        message: 'Malformed JSON request body',
+        code: 'INVALID_JSON',
+      },
+    });
+  }
 
-    // Handle custom ApiError instances
-    if (err instanceof ApiError) {
-        return res.status(err.statusCode).json({
-            data: null,
-            error: {
-                message: err.message,
-                code: err.code || "API_ERROR",
-            }
-        });
-    }
+  if (normalized instanceof ApiError) {
+    return res.status(normalized.statusCode).json({
+      data: null,
+      error: {
+        message: normalized.message,
+        code: normalized.code || 'API_ERROR',
+      },
+    });
+  }
 
-    // Handle Zod validation errors
-    if (err instanceof ZodError){
-        return res.status(400).json({
-            data: null,
-            error: {
-                message: err.issues[0]?.message || "Validation error",
-                code: "VALIDATION_ERROR",
-                details: err.issues,
-            }
-        });
-    }
+  if (normalized instanceof ZodError) {
+    return res.status(400).json({
+      data: null,
+      error: {
+        message: normalized.issues[0]?.message || 'Validation error',
+        code: 'VALIDATION_ERROR',
+        details: normalized.issues,
+      },
+    });
+  }
 
-    // Handle other types of errors
-    return res.status(500).json({
-        data: null,
-        error: {
-            message: err.message || "Internal Server Error",
-            code: err.code || "INTERNAL_SERVER_ERROR",
-        }
-    })
-}
+  const rawMessage =
+    normalized instanceof Error && normalized.message
+      ? normalized.message
+      : 'Internal Server Error';
+
+  return res.status(500).json({
+    data: null,
+    error: {
+      message: env.NODE_ENV === 'development' ? rawMessage : 'Internal Server Error',
+      code: 'INTERNAL_SERVER_ERROR',
+    },
+  });
+};

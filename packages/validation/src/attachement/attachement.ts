@@ -34,7 +34,16 @@ export const confirmUploadSchema = z.object({
     fileName: z.string().trim().min(1, {error: "File name is required"}).max(255, {error: "File name must be less than 255 characters"}),
     fileType: AllowedAttachmentTypes,
     fileSize: z.number().positive(),
-}).strict();
+}).strict().superRefine((data, ctx) => {
+    const maxSize = MAX_SIZE_BY_TYPE[data.fileType];
+    if (data.fileSize > maxSize) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["fileSize"],
+            message: `File size must be less than ${maxSize / (1024 * 1024)}MB for type ${data.fileType}`,
+        });
+    }
+});
 
 export const attachmentParamSchema = z.object({
     id: z.uuid("Invalid attachment ID"),
